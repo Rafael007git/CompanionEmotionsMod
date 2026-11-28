@@ -16,7 +16,7 @@ namespace CompanionEmotionsMod
     {
         public const string PluginGuid = "com.lorifel007.companionemotions";
         public const string PluginName = "Companion Emotions Mod";
-        public const string PluginVersion = "0.2.1";
+        public const string PluginVersion = "0.2.2";
 
         public static ManualLogSource Log;
         private Harmony harmony;
@@ -43,6 +43,9 @@ namespace CompanionEmotionsMod
         public static ConfigEntry<bool> EnableCastleLifeFix;
         public static ConfigEntry<float> MinRoutineInterval;
         public static ConfigEntry<float> MaxRoutineInterval;
+        public static ConfigEntry<bool> EnableHeartVfx;
+        public static ConfigEntry<float> HeartVfxMinArousal;
+        public static ConfigEntry<float> HeartVfxMaxRate;
 
 
         // Loaded assets
@@ -157,6 +160,28 @@ namespace CompanionEmotionsMod
                 "Maximum time in seconds before a companion changes her activity or furniture in the castle."
             );
 
+            EnableHeartVfx = Config.Bind(
+                "Visual Settings",
+                "Enable Arousal Hearts VFX",
+                true,
+                "Spawn floating heart particles above companions when their arousal increases."
+            );
+
+            HeartVfxMinArousal = Config.Bind(
+                "Visual Settings",
+                "Hearts VFX Min Arousal",
+                25f,
+                "Minimum Arousal level (0-100) required for continuous floating hearts."
+            );
+
+            HeartVfxMaxRate = Config.Bind(
+                "Visual Settings",
+                "Hearts VFX Max Spawn Rate",
+                4.5f,
+                "Maximum hearts per second spawned at 100 Arousal."
+            );
+
+
 
         }
 
@@ -165,7 +190,7 @@ namespace CompanionEmotionsMod
             string modFolder = Path.Combine(Paths.PluginPath, "CompanionEmotionsMod");
             string texturesFolder = Path.Combine(modFolder, "textures");
             string posesFolder = Path.Combine(modFolder, "poses");
-
+            
             if (!Directory.Exists(texturesFolder))
                 Directory.CreateDirectory(texturesFolder);
 
@@ -182,6 +207,8 @@ namespace CompanionEmotionsMod
             }
 
             PoseLoader.LoadAllCoverPoses(posesFolder);
+            EmotionVfxAssets.LoadAll(modFolder);
+
         }
 
         private void Update()

@@ -23,6 +23,8 @@ namespace CompanionEmotionsMod
         // Key skeletal bones for look calculation
         private Transform _centerTargetBone; // chestLower or hip
         private Transform _headBone;
+        private EmotionVfxController _vfxController;
+        private float _pendingArousalBurst;
 
         // Facemorph blendshape index
         private int _ashamedBlendShapeIndex = -1;
@@ -89,6 +91,9 @@ namespace CompanionEmotionsMod
             _navAgent = GetComponent<UnityEngine.AI.NavMeshAgent>();
             CacheAllPoseBones();
             AssignCoverPoseVariant();
+
+            _vfxController = gameObject.AddComponent<EmotionVfxController>();
+            _vfxController.Initialize(_headBone);
 
             string charKey = GetCharacterKey();
             if (!string.IsNullOrEmpty(charKey) && Plugin.EmotionMemory.TryGetValue(charKey, out var saved))
@@ -189,6 +194,18 @@ namespace CompanionEmotionsMod
                 _wanderTracker.Tick(Time.deltaTime);
             }
 
+            if (_vfxController != null)
+            {
+                if (!_vfxController.IsInitialized)
+                {
+                    if (_headBone == null) CacheBones();
+                    _vfxController.Initialize(_headBone);
+                }
+
+                bool allowHearts = Plugin.EnableHeartVfx == null || Plugin.EnableHeartVfx.Value;
+                _vfxController.UpdateVfx(Arousal, _pendingArousalBurst, allowHearts);
+                _pendingArousalBurst = 0f;
+            }
 
             string charKey = GetCharacterKey();
             if (!string.IsNullOrEmpty(charKey))
@@ -501,7 +518,15 @@ namespace CompanionEmotionsMod
             _assignedCoverPose = PoseLoader.CoverPoseVariants[index];
         }
 
-        public void AddArousal(float amount) => Arousal = Mathf.Clamp(Arousal + amount, 0f, 100f);
+        public void AddArousal(float amount)
+        {
+            Arousal = Mathf.Clamp(Arousal + amount, 0f, 100f);
+            if (amount > 0f)
+            {
+                _pendingArousalBurst += amount;
+            }
+        }
+
         public void AddEmbarrassmentImpulse(float amount) => Embarrassment = Mathf.Clamp(Embarrassment + amount, 0f, 100f);
 
         private void OnGUI()
