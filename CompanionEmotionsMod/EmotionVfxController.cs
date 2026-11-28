@@ -9,7 +9,9 @@ namespace CompanionEmotionsMod
         private Vector3 _baseLocalScale = Vector3.one;
 
         private float _prevArousal;
-        private float _lastBurstArousal;
+        private float _smoothedVelocity;
+        private float _surgeCooldown;
+        private float _surgeDisplayHold;
         private bool _isDecaying;
         private bool _wasInPeak;
 
@@ -22,7 +24,6 @@ namespace CompanionEmotionsMod
         public bool IsInitialized => _heartsPs != null;
 
         private string _lastLoggedState = "";
-        private bool _loggedBlocked;
         private bool _initFailed;
 
         public void Initialize(Transform headBone)
@@ -53,30 +54,16 @@ namespace CompanionEmotionsMod
                 var emission = _heartsPs.emission;
                 emission.enabled = true;
                 emission.rateOverTime = 0f;
+                emission.burstCount = 0; // Отключаем штатные Bursts префаба из Unity
 
                 _heartsPs.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 Plugin.Log?.LogInfo($"[EmotionVfx] Initialized on {headBone.root.name} (bone: {headBone.name})");
             }
             else
             {
+                _initFailed = true;
                 Plugin.Log?.LogError("[EmotionVfx] ParticleSystem not found in HeartsPrefab!");
             }
-        }
-
-
-        private static Color ParseHexColor(string hex, Color fallback)
-        {
-            if (!string.IsNullOrEmpty(hex) && ColorUtility.TryParseHtmlString(hex, out var parsed))
-                return parsed;
-            return fallback;
-        }
-
-        private void LogStateTransition(string newState, float arousal, float velocity, float impulse)
-        {
-            if (_lastLoggedState == newState) return;
-            _lastLoggedState = newState;
-            string ownerName = _heartsInstance != null ? _heartsInstance.transform.root.name : "Unknown";
-            Plugin.Log?.LogInfo($"[EmotionVfx] [{ownerName}] State -> {newState} (Arousal={arousal:F1}, Vel={velocity:F2}/s, Impulse={impulse:F2})");
         }
 
         public void UpdateVfx(float currentArousal, float impulseDelta, bool allowDisplay)
@@ -84,14 +71,19 @@ namespace CompanionEmotionsMod
             if (!IsInitialized) return;
 
             float dt = Mathf.Max(Time.deltaTime, 0.0001f);
-            float velocity = (currentArousal - _prevArousal) / dt;
+            float instantVel = (currentArousal - _prevArousal) / dt;
             _prevArousal = currentArousal;
+
+            // Экспоненциальное сглаживание скорости роста/падения (окно ~0.6 сек)
+            _smoothedVelocity = Mathf.Lerp(_smoothedVelocity, instantVel, 1f - Mathf.Exp(-dt * 2.0f));
+
+            if (_surgeCooldown > 0f) _surgeCooldown -= dt;
+            if (_surgeDisplayHold > 0f) _surgeDisplayHold -= dt;
 
             if (!allowDisplay)
             {
-                LogStateTransition("Blocked", currentArousal, velocity, impulseDelta);
-                if (_heartsPs.isPlaying)
-                    _heartsPs.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                LogStateTransition("Blocked", currentArousal, _smoothedVelocity, impulseDelta);
+                StopEmittingSafely();
                 _heartsInstance.transform.localScale = _baseLocalScale;
                 return;
             }
@@ -113,7 +105,7 @@ namespace CompanionEmotionsMod
             // 1. ПРИОРИТЕТ 1: Разрядка / Пик (Peak)
             if (currentArousal >= peakThreshold)
             {
-                LogStateTransition("Peak", currentArousal, velocity, impulseDelta);
+                LogStateTransition("Peak", currentArousal, _smoothedVelocity, impulseDelta);
                 _isDecaying = false;
                 if (!_heartsPs.isPlaying) _heartsPs.Play();
 
@@ -128,7 +120,6 @@ namespace CompanionEmotionsMod
                     EmitCustom(5, peakTint, 0.062f);
                     _wasInPeak = true;
                 }
-                _lastBurstArousal = currentArousal;
                 return;
             }
 
@@ -138,56 +129,87 @@ namespace CompanionEmotionsMod
             // 2. ПРИОРИТЕТ 2: Быстрый спад (Decay) — полная блокировка даже фоновых сердечек
             if (_isDecaying)
             {
-                if (velocity > -decayVelThresh * 0.2f)
+                if (_smoothedVelocity > -decayVelThresh * 0.25f)
                     _isDecaying = false;
             }
-            else if (velocity < -decayVelThresh && impulseDelta <= 0f)
+            else if (_smoothedVelocity < -decayVelThresh)
             {
                 _isDecaying = true;
             }
 
             if (_isDecaying)
             {
-                LogStateTransition("Decay", currentArousal, velocity, impulseDelta);
-                emission.rateOverTime = 0f;
-                _lastBurstArousal = currentArousal;
+                LogStateTransition("Decay", currentArousal, _smoothedVelocity, impulseDelta);
+                StopEmittingSafely();
                 return;
             }
 
-            // 3. ПРИОРИТЕТ 3: Всплеск (Surge) — промежуточная интенсивность (2..4 сердечка)
-            bool hasSurge = impulseDelta > 0f || velocity > surgeVelThresh || (currentArousal - _lastBurstArousal >= 4.5f);
-            if (hasSurge)
+            // 3. ПРИОРИТЕТ 3: Всплеск (Surge) — только при реальном скачке скорости роста
+            bool triggerSurge = currentArousal >= 10f
+                                && _surgeCooldown <= 0f
+                                && _smoothedVelocity >= surgeVelThresh;
+
+            if (triggerSurge)
             {
-                LogStateTransition("Surge", currentArousal, velocity, impulseDelta);
                 if (!_heartsPs.isPlaying) _heartsPs.Play();
 
-                float surgeStrength = Mathf.Max(impulseDelta, Mathf.Max(velocity * 0.6f, currentArousal - _lastBurstArousal));
-                int surgeCount = Mathf.Clamp(Mathf.RoundToInt(surgeStrength / 3.0f), 2, 4);
+                int surgeCount = Mathf.Clamp(Mathf.RoundToInt(_smoothedVelocity / 1.5f), 2, 4);
                 EmitCustom(surgeCount, surgeTint, 0.055f);
-                _lastBurstArousal = currentArousal;
+
+                _surgeCooldown = 1.5f;
+                _surgeDisplayHold = 0.8f;
+                LogStateTransition("Surge", currentArousal, _smoothedVelocity, impulseDelta);
             }
 
             // 4. ПРИОРИТЕТ 4: Фоновый повышенный Arousal (Ambient) — скупые 1–2 сердечка
             if (currentArousal >= ambientMin)
             {
-                if (!hasSurge)
-                    LogStateTransition("Ambient", currentArousal, velocity, impulseDelta);
+                if (_surgeDisplayHold <= 0f)
+                    LogStateTransition("Ambient", currentArousal, _smoothedVelocity, impulseDelta);
 
                 if (!_heartsPs.isPlaying) _heartsPs.Play();
-
                 main.startColor = AmbientTint;
+
                 float t = Mathf.InverseLerp(ambientMin, peakThreshold, currentArousal);
                 emission.rateOverTime = Mathf.Lerp(ambientMinRate, ambientMaxRate, t * t);
             }
             else
             {
-                if (!hasSurge)
-                    LogStateTransition("Idle", currentArousal, velocity, impulseDelta);
-
-                emission.rateOverTime = 0f;
+                if (_surgeDisplayHold <= 0f)
+                {
+                    LogStateTransition("Idle", currentArousal, _smoothedVelocity, impulseDelta);
+                    StopEmittingSafely();
+                }
+                else
+                {
+                    emission.rateOverTime = 0f;
+                }
             }
         }
 
+        private void StopEmittingSafely()
+        {
+            if (_heartsPs == null) return;
+            var emission = _heartsPs.emission;
+            emission.rateOverTime = 0f;
+            if (_heartsPs.isPlaying)
+                _heartsPs.Stop(true, ParticleSystemStopBehavior.StopEmitting);
+        }
+
+        private static Color ParseHexColor(string hex, Color fallback)
+        {
+            if (!string.IsNullOrEmpty(hex) && ColorUtility.TryParseHtmlString(hex, out var parsed))
+                return parsed;
+            return fallback;
+        }
+
+        private void LogStateTransition(string newState, float arousal, float velocity, float impulse)
+        {
+            if (_lastLoggedState == newState) return;
+            _lastLoggedState = newState;
+            string ownerName = _heartsInstance != null ? _heartsInstance.transform.root.name : "Unknown";
+            Plugin.Log?.LogInfo($"[EmotionVfx] [{ownerName}] State -> {newState} (Arousal={arousal:F1}, Vel={velocity:F2}/s, Impulse={impulse:F2})");
+        }
 
         private void EmitCustom(int count, Color tintColor, float startSize)
         {
