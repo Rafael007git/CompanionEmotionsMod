@@ -272,6 +272,10 @@ namespace CompanionEmotionsMod
             {
                 ShowDebugOverlay.Value = !ShowDebugOverlay.Value;
                 Log.LogInfo($"[{PluginName}] Debug overlay toggled: {ShowDebugOverlay.Value}");
+                foreach (var ctrl in UnityEngine.Object.FindObjectsOfType<CompanionEmotionController>())
+                {
+                    ctrl.LogHeadCandidates();
+                }
             }
         }
 

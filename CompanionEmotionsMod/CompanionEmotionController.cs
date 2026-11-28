@@ -37,6 +37,12 @@ namespace CompanionEmotionsMod
         private bool _canSeeCamera;
         private bool _isCoveringSelf;
 
+        private static readonly HashSet<string> CoreBoneNames = new HashSet<string>
+        {
+            "hip", "pelvis", "abdomenLower", "abdomenUpper", "chestLower", "chestUpper",
+            "neckLower", "neckUpper", "head"
+        };
+
         // Индексы всех материалов кожи из CharacterCustomization.RefreshAppearence()
         private static readonly int[] SkinMaterialIndices = { 0, 1, 2, 4, 5, 8, 16, 17, 18, 19, 20 };
 
@@ -85,7 +91,6 @@ namespace CompanionEmotionsMod
             _rigidbody = GetComponent<Rigidbody>();
             _lastPosition = transform.position;
 
-            CacheBones();
             CacheBlendShape();
 
             _navAgent = GetComponent<UnityEngine.AI.NavMeshAgent>();
@@ -121,16 +126,67 @@ namespace CompanionEmotionsMod
             }
         }
 
-        private void CacheBones()
+        private void CacheAllPoseBones()
         {
+            _boneTransforms.Clear();
+            _headBone = null;
+            _centerTargetBone = null;
+
+            // 1. Самый точный источник в SWPT: список bonesNeedSave прямо на CharacterCustomization
+            if (_customization != null && _customization.bonesNeedSave != null)
+            {
+                foreach (Transform t in _customization.bonesNeedSave)
+                {
+                    if (t == null) continue;
+                    string boneName = t.name;
+
+                    if (PoseLoader.UpperBodyBones.Contains(boneName) || PoseLoader.LowerBodyBones.Contains(boneName))
+                    {
+                        if (!_boneTransforms.ContainsKey(boneName))
+                            _boneTransforms[boneName] = t;
+                    }
+
+                    if (boneName == "head")
+                        _headBone = t;
+                    else if (boneName == "chestLower" || (boneName == "hip" && _centerTargetBone == null))
+                        _centerTargetBone = t;
+                }
+            }
+
+            /* // 2. Запасной вариант (если bonesNeedSave пуст)
+            if (_headBone == null)
+            {
+                foreach (Transform t in GetComponentsInChildren<Transform>(true))
+                {
+                    if (t.GetComponent<Renderer>() != null) continue;
+                    if (t.name == "head") { _headBone = t; break; }
+                }
+            } */
+        }
+
+        public void LogHeadCandidates()
+        {
+            Plugin.Log?.LogInfo($"[EmotionDebug] === Character: {name} | rootPos={transform.position} ===");
+            Plugin.Log?.LogInfo($"[EmotionDebug] Chosen _headBone: {(_headBone != null ? $"{_headBone.name} at {_headBone.position} (parent: {_headBone.parent?.name})" : "NULL")}");
+
+            if (_customization != null && _customization.bonesNeedSave != null)
+            {
+                foreach (var b in _customization.bonesNeedSave)
+                {
+                    if (b != null && b.name.IndexOf("head", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        Plugin.Log?.LogInfo($"[EmotionDebug] [bonesNeedSave] {b.name} | pos={b.position} | active={b.gameObject.activeInHierarchy}");
+                    }
+                }
+            }
+
             foreach (var t in GetComponentsInChildren<Transform>(true))
             {
-                if (t.name == "chestLower")
-                    _centerTargetBone = t;
-                else if (t.name == "hip" && _centerTargetBone == null)
-                    _centerTargetBone = t;
-                else if (t.name == "head")
-                    _headBone = t;
+                if (t.name.IndexOf("head", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    bool hasRenderer = t.GetComponent<Renderer>() != null;
+                    Plugin.Log?.LogInfo($"[EmotionDebug] [Child] {t.name} | pos={t.position} | parent={t.parent?.name} | renderer={hasRenderer} | active={t.gameObject.activeInHierarchy}");
+                }
             }
         }
 
@@ -198,7 +254,7 @@ namespace CompanionEmotionsMod
             {
                 if (!_vfxController.IsInitialized)
                 {
-                    if (_headBone == null) CacheBones();
+                    if (_headBone == null) CacheAllPoseBones();
                     _vfxController.Initialize(_headBone);
                 }
 
@@ -395,8 +451,6 @@ namespace CompanionEmotionsMod
             }
         }
 
-
-
         private void EvaluateSensors()
         {
             // --- VANILLA CLOTHES INITIAL SCAN ---
@@ -492,21 +546,6 @@ namespace CompanionEmotionsMod
             if (!string.IsNullOrEmpty(_customization.characterName))
                 return _customization.characterName;
             return gameObject.name;
-        }
-
-        private void CacheAllPoseBones()
-        {
-            _boneTransforms.Clear();
-            foreach (Transform t in GetComponentsInChildren<Transform>(true))
-            {
-                if (PoseLoader.UpperBodyBones.Contains(t.name) || PoseLoader.LowerBodyBones.Contains(t.name))
-                {
-                    if (!_boneTransforms.ContainsKey(t.name))
-                    {
-                        _boneTransforms[t.name] = t;
-                    }
-                }
-            }
         }
 
         private void AssignCoverPoseVariant()

@@ -69,10 +69,10 @@ namespace CompanionEmotionsMod.Patches
                 if (!_extendedForAudio)
                 {
                     float remainingAudio = FurnitureAnimAPI.GetRemainingAudioTime(_customization);
-                    if (remainingAudio > 0.5f)
+                    if (remainingAudio > 0.3f)
                     {
                         _extendedForAudio = true;
-                        _routineTimer = remainingAudio + 0.05f;
+                        _routineTimer = remainingAudio;
                         string furnName = _activeFurniture != null ? _activeFurniture.name : "Furniture";
                         DebugStatus = $"Finishing song at {furnName} ({_routineTimer:F0}s)";
                         Plugin.Log.LogInfo($"[CastleAI] {gameObject.name} продлевает выступление на {_routineTimer:F1}с, чтобы доиграть трек.");

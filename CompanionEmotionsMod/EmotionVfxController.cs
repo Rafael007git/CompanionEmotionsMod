@@ -38,7 +38,7 @@ namespace CompanionEmotionsMod
 
             _heartsInstance = Instantiate(EmotionVfxAssets.HeartsPrefab, headBone);
             _heartsInstance.name = "CompanionEmotionHearts_VFX";
-            _heartsInstance.transform.localPosition = new Vector3(0f, 0.20f, 0f);
+            _heartsInstance.transform.localPosition = new Vector3(0f, 0.08f, 0f);
             _heartsInstance.transform.localRotation = Quaternion.identity;
             _baseLocalScale = _heartsInstance.transform.localScale;
 
@@ -211,15 +211,20 @@ namespace CompanionEmotionsMod
             Plugin.Log?.LogInfo($"[EmotionVfx] [{ownerName}] State -> {newState} (Arousal={arousal:F1}, Vel={velocity:F2}/s, Impulse={impulse:F2})");
         }
 
-        private void EmitCustom(int count, Color tintColor, float startSize)
+        private void EmitCustom(int count, Color color, float size)
         {
+            if (_heartsPs == null || _heartsInstance == null) return;
+
             var emitParams = new ParticleSystem.EmitParams
             {
-                startColor = tintColor,
-                startSize = startSize,
+                startColor = color,
+                startSize = size,
                 applyShapeToPosition = true
             };
+
             _heartsPs.Emit(emitParams, count);
+
+            Plugin.Log?.LogInfo($"[EmotionDebug] EmitCustom: count={count} | instPos={_heartsInstance.transform.position} | parent={_heartsInstance.transform.parent?.name} | parentPos={_heartsInstance.transform.parent?.position} | active={_heartsInstance.activeInHierarchy} | aliveParticles={_heartsPs.particleCount}");
         }
 
         private static void SetLayerRecursively(GameObject obj, int newLayer)
