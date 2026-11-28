@@ -5,6 +5,7 @@ using HarmonyLib;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using static CompanionEmotionsMod.EmotionVfxController;
 
 namespace CompanionEmotionsMod
 {
@@ -43,10 +44,17 @@ namespace CompanionEmotionsMod
         public static ConfigEntry<bool> EnableCastleLifeFix;
         public static ConfigEntry<float> MinRoutineInterval;
         public static ConfigEntry<float> MaxRoutineInterval;
+        // === VFX (Сердечки) ===
         public static ConfigEntry<bool> EnableHeartVfx;
         public static ConfigEntry<float> HeartVfxMinArousal;
-        public static ConfigEntry<float> HeartVfxMaxRate;
-
+        public static ConfigEntry<float> HeartVfxPeakArousal;
+        public static ConfigEntry<float> HeartVfxAmbientMinRate;
+        public static ConfigEntry<float> HeartVfxAmbientMaxRate;
+        public static ConfigEntry<float> HeartVfxPeakRate;
+        public static ConfigEntry<float> HeartVfxDecayVelocityThreshold;
+        public static ConfigEntry<float> HeartVfxSurgeVelocityThreshold;
+        public static ConfigEntry<Color> HeartVfxSurgeTint;
+        public static ConfigEntry<Color> HeartVfxPeakTint;
 
         // Loaded assets
         public static Texture2D BlushTexture;
@@ -164,24 +172,71 @@ namespace CompanionEmotionsMod
                 "Visual Settings",
                 "Enable Arousal Hearts VFX",
                 true,
-                "Spawn floating heart particles above companions when their arousal increases."
+                "Spawn floating heart particles above characters when their arousal increases."
             );
 
             HeartVfxMinArousal = Config.Bind(
                 "Visual Settings",
                 "Hearts VFX Min Arousal",
                 25f,
-                "Minimum Arousal level (0-100) required for continuous floating hearts."
+                "Minimum Arousal level (0-100) required for background (ambient) floating hearts."
             );
 
-            HeartVfxMaxRate = Config.Bind(
+            HeartVfxPeakArousal = Config.Bind(
                 "Visual Settings",
-                "Hearts VFX Max Spawn Rate",
-                4.5f,
-                "Maximum hearts per second spawned at 100 Arousal."
+                "Hearts VFX Peak Arousal",
+                92f,
+                "Arousal level (0-100) that triggers the peak/climax heart emission mode."
             );
 
+            HeartVfxAmbientMinRate = Config.Bind(
+                "Visual Settings",
+                "Hearts VFX Ambient Min Rate",
+                0.25f,
+                "Minimum background hearts per second right above the Min Arousal threshold."
+            );
 
+            HeartVfxAmbientMaxRate = Config.Bind(
+                "Visual Settings",
+                "Hearts VFX Ambient Max Rate",
+                1.8f,
+                "Maximum background hearts per second just below Peak Arousal (< 50% of peak rate)."
+            );
+
+            HeartVfxPeakRate = Config.Bind(
+                "Visual Settings",
+                "Hearts VFX Peak Spawn Rate",
+                9.5f,
+                "Hearts per second spawned during Peak Arousal (capped by prefab Max Particles)."
+            );
+
+            HeartVfxDecayVelocityThreshold = Config.Bind(
+                "Visual Settings",
+                "Hearts VFX Decay Block Speed",
+                1.2f,
+                "Arousal drop speed (units/sec) above which even background hearts are suppressed."
+            );
+
+            HeartVfxSurgeVelocityThreshold = Config.Bind(
+                "Visual Settings",
+                "Hearts VFX Surge Speed Threshold",
+                2.2f,
+                "Arousal gain speed (units/sec) that triggers a surge burst of hearts."
+            );
+
+            HeartVfxSurgeTint = Config.Bind(
+                "Visual Settings",
+                "Hearts VFX Surge Tint",
+                new Color(1.00f, 0.72f, 0.78f, 1.00f),
+                "Color multiplier applied to surge burst hearts."
+            );
+
+            HeartVfxPeakTint = Config.Bind(
+                "Visual Settings",
+                "Hearts VFX Peak Tint",
+                new Color(0.85f, 0.15f, 0.25f, 1.00f),
+                "Crimson color multiplier applied to hearts during Peak Arousal."
+            );
 
         }
 
