@@ -11,6 +11,8 @@ namespace CompanionEmotionsMod
         public float Embarrassment { get; private set; }
         public float TargetEmbarrassment { get; private set; }
         public float Arousal { get; private set; }
+        public float Pain { get; private set; }
+        private float _painDecayDelay;
 
         // Threshold for the hands-covering idle pose
         public float CoverThreshold => 55f;
@@ -217,6 +219,18 @@ namespace CompanionEmotionsMod
             float arousalDecayRate = Mathf.Max(0.4f, Arousal * 0.06f);
             Arousal = Mathf.MoveTowards(Arousal, 0f, arousalDecayRate * dt);
 
+            // Экспоненциальное затухание Pain (после короткой задержки удержания пика)
+            if (_painDecayDelay > 0f)
+            {
+                _painDecayDelay -= dt;
+            }
+            else if (Pain > 0f)
+            {
+                const float painDecayRate = 0.85f;
+                Pain = Mathf.Lerp(Pain, 0f, 1f - Mathf.Exp(-painDecayRate * dt));
+                if (Pain < 0.1f) Pain = 0f;
+            }
+
             // Белый список: поза ENF разрешена ТОЛЬКО в обычном режиме прогулки по замку
             bool isNormalCastleMode = Global.code != null &&
                                       Global.code.curlocation != null &&
@@ -271,7 +285,7 @@ namespace CompanionEmotionsMod
             if (IsDisabledForPlayer) return;
 
             // 1. Обновляем мимику в LateUpdate, чтобы перекрывать ванильный аниматор лица
-            _faceExpressions.UpdateExpressions(Embarrassment, Arousal);
+            _faceExpressions.UpdateExpressions(Embarrassment, Arousal, Pain);
 
             // 2. Плавно обновляем декаль румянца на лице, губах и ушах
             UpdateFaceBlush();
@@ -555,6 +569,19 @@ namespace CompanionEmotionsMod
             }
         }
 
+        public void ApplyPainImpulse(float intensity, string zone = null)
+        {
+            if (IsDisabledForPlayer) return;
+
+            float clamped = Mathf.Clamp01(intensity);
+            float painDelta = clamped * 55f;
+            Pain = Mathf.Clamp(Pain + painDelta, 0f, 100f);
+            _painDecayDelay = 0.6f;
+
+            Embarrassment = Mathf.Clamp(Embarrassment + painDelta * 0.35f, 0f, 100f);
+            AddArousal(clamped * 2.5f);
+        }
+
         public void AddEmbarrassmentImpulse(float amount) => Embarrassment = Mathf.Clamp(Embarrassment + amount, 0f, 100f);
 
         private void OnGUI()
@@ -574,18 +601,17 @@ namespace CompanionEmotionsMod
             string braStr = _customization.bra != null ? $"Act:{_customization.bra.gameObject.activeInHierarchy} (HidePanty:{_braHidesPanties})" : "Null";
             string pantyStr = _customization.panties != null ? $"Act:{_customization.panties.gameObject.activeInHierarchy}" : "Null";
 
-            var wanderTracker = GetComponent<Patches.CastleWanderTracker>();
             string aiStr = _wanderTracker != null ? _wanderTracker.DebugStatus : "Player (No AI)";
 
             string text = $"{gameObject.name}\n" +
-                          $"Emb: {Embarrassment:F1} (Target: {TargetEmbarrassment:F0}) | Arousal: {Arousal:F1}\n" +
+                          $"Emb: {Embarrassment:F1} (Target: {TargetEmbarrassment:F0}) | Arousal: {Arousal:F1} | Pain: {Pain:F1}\n" +
                           $"Top -> Armor: {armorStr} | Bra: {braStr} => [TopNaked: {_isTopNaked}]\n" +
                           $"Bot -> Armor: {armorStr} | Panty: {pantyStr} => [BotNaked: {_isBottomNaked}]\n" +
                           $"CamLook: {_isLookedAtByCamera} | SeesCam: {_canSeeCamera} | Covering: {_isCoveringSelf}\n" +
                           $"CastleAI: {aiStr}";
 
             GUI.Box(new Rect(screenPos.x - 280, y - 75, 560, 118), text);
-
         }
+
     }
 }

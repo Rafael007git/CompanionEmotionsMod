@@ -66,11 +66,10 @@ namespace CompanionEmotionsMod
             }
         }
 
-        public void UpdateExpressions(float embarrassment, float arousal, bool isSpeakingOrMoaning = false)
+        public void UpdateExpressions(float embarrassment, float arousal, float pain = 0f, bool isSpeakingOrMoaning = false)
         {
             if (_bodyRenderer == null) return;
 
-            // Режим ручного теста скомпилированных выражений (Alt + 1..7)
             if (_debugPresetIndex >= 0 && _debugPresetIndex < CompiledPresets.Length)
             {
                 ResetAll();
@@ -82,26 +81,31 @@ namespace CompanionEmotionsMod
                 return;
             }
 
-            // 1. Смущение (ENF / резкие прикосновения)
+            // Боль временно подавляет улыбку и влюблённость
+            float painSuppression = 1f - Mathf.Clamp01(pain / 30f);
+
             SetWeight(Ashamed, Mathf.Clamp(embarrassment * 0.8f, 0f, 80f));
 
-            // 2. Мягкая улыбка / нежность при начальном возбуждении (пик на Arousal ~35)
-            float smileFactor = Mathf.Sin(Mathf.Clamp01(arousal / 75f) * Mathf.PI);
+            float smileFactor = Mathf.Sin(Mathf.Clamp01(arousal / 75f) * Mathf.PI) * painSuppression;
             SetWeight(SubtleSmile, smileFactor * 40f);
             SetWeight(Sweet, smileFactor * 30f);
 
-            // 3. Влюблённый взгляд при среднем возбуждении (Arousal 30–80)
-            float lovingNorm = Mathf.InverseLerp(30f, 80f, arousal);
+            float lovingNorm = Mathf.InverseLerp(30f, 80f, arousal) * painSuppression;
             SetWeight(Loving, lovingNorm * 50f);
 
-            // 4. Выражение удовольствия при росте Arousal (от 25 до 100)
-            float pleasureNorm = Mathf.InverseLerp(25f, 100f, arousal);
+            float pleasureNorm = Mathf.InverseLerp(25f, 100f, arousal) * painSuppression;
             float maxPleasure = isSpeakingOrMoaning ? 55f : 80f;
             SetWeight(Pleasure, pleasureNorm * maxPleasure);
 
-            // 5. Прикрытые от удовольствия веки на высоком Arousal (от 70 до 100)
-            float eyesNorm = Mathf.InverseLerp(70f, 100f, arousal);
-            SetWeight(EyesClosed, eyesNorm * 65f);
+            // Гримаса боли (от лёгкой к сильной)
+            SetWeight(Pain, Mathf.Sin(Mathf.Clamp01(pain / 65f) * Mathf.PI) * 75f);
+            SetWeight(InPain, Mathf.InverseLerp(35f, 95f, pain) * 75f);
+            SetWeight(AgonizingPain, Mathf.InverseLerp(65f, 100f, pain) * 60f);
+
+            // Прикрытие век от высокого Arousal или от боли
+            float arousalEyes = Mathf.InverseLerp(70f, 100f, arousal) * 65f;
+            float painEyes = Mathf.InverseLerp(15f, 85f, pain) * 75f;
+            SetWeight(EyesClosed, Mathf.Max(arousalEyes, painEyes));
         }
 
         public void SetWeight(string shapeName, float weight)
