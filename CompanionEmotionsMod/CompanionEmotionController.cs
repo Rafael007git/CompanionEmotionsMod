@@ -27,7 +27,6 @@ namespace CompanionEmotionsMod
         private float _pendingArousalBurst;
 
         // Facemorph blendshape index
-        private int _ashamedBlendShapeIndex = -1;
         private float _sensorTimer;
 
         // Diagnostic states
@@ -60,6 +59,7 @@ namespace CompanionEmotionsMod
 
         // Кэш трансформов костей скелета и выбранный вариант позы ENF
         private readonly Dictionary<string, Transform> _boneTransforms = new Dictionary<string, Transform>();
+        private readonly FaceExpressions _faceExpressions = new FaceExpressions();
         private CoverPoseData _assignedCoverPose;
         private float _coverBlendWeight;
         private float _standingPoseWeight;
@@ -91,7 +91,7 @@ namespace CompanionEmotionsMod
             _rigidbody = GetComponent<Rigidbody>();
             _lastPosition = transform.position;
 
-            CacheBlendShape();
+            _faceExpressions.Initialize(_customization);
 
             _navAgent = GetComponent<UnityEngine.AI.NavMeshAgent>();
             CacheAllPoseBones();
@@ -190,14 +190,6 @@ namespace CompanionEmotionsMod
             }
         }
 
-        private void CacheBlendShape()
-        {
-            if (_customization.body != null && _customization.body.sharedMesh != null)
-            {
-                _ashamedBlendShapeIndex = _customization.body.sharedMesh.GetBlendShapeIndex("head__eCTRL_i3DMHAshamed");
-            }
-        }
-
         private void Update()
         {
             if (IsDisabledForPlayer) return;
@@ -277,12 +269,9 @@ namespace CompanionEmotionsMod
         private void LateUpdate()
         {
             if (IsDisabledForPlayer) return;
-            // Apply blendshape weight in LateUpdate to override vanilla face animator updates
-            if (_customization.body != null && _ashamedBlendShapeIndex >= 0)
-            {
-                float weight = Mathf.Clamp(Embarrassment * 0.8f, 0f, 80f);
-                _customization.body.SetBlendShapeWeight(_ashamedBlendShapeIndex, weight);
-            }
+
+            // 1. Обновляем мимику в LateUpdate, чтобы перекрывать ванильный аниматор лица
+            _faceExpressions.UpdateExpressions(Embarrassment, Arousal);
 
             // 2. Плавно обновляем декаль румянца на лице, губах и ушах
             UpdateFaceBlush();

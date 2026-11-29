@@ -92,6 +92,7 @@
   <ItemGroup>
     <Compile Include="CompanionEmotionController.cs" />
     <Compile Include="EmotionVfxController.cs" />
+    <Compile Include="FaceExpressions.cs" />
     <Compile Include="LoveInteractionInterpreter.cs" />
     <Compile Include="Patches\CharacterPatch.cs" />
     <Compile Include="Patches\CompanionLifecyclePatch.cs" />

@@ -17,7 +17,7 @@ namespace CompanionEmotionsMod
     {
         public const string PluginGuid = "com.lorifel007.companionemotions";
         public const string PluginName = "Companion Emotions Mod";
-        public const string PluginVersion = "0.2.3";
+        public const string PluginVersion = "0.2.4";
 
         public static ManualLogSource Log;
         private Harmony harmony;
@@ -268,14 +268,12 @@ namespace CompanionEmotionsMod
 
         private void Update()
         {
+            FaceExpressions.HandleDebugInput();
+
             if (UnityEngine.Input.GetKeyDown(ToggleDebugKey.Value))
             {
                 ShowDebugOverlay.Value = !ShowDebugOverlay.Value;
                 Log.LogInfo($"[{PluginName}] Debug overlay toggled: {ShowDebugOverlay.Value}");
-                foreach (var ctrl in UnityEngine.Object.FindObjectsOfType<CompanionEmotionController>())
-                {
-                    ctrl.LogHeadCandidates();
-                }
             }
         }
 

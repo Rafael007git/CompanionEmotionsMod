@@ -1,0 +1,246 @@
+﻿using System.Collections.Generic;
+using UnityEngine;
+
+namespace CompanionEmotionsMod
+{
+    public class FaceExpressions
+    {
+        private SkinnedMeshRenderer _bodyRenderer;
+        private readonly Dictionary<string, int> _blendShapeIndices = new Dictionary<string, int>();
+
+        // Константы всех доступных лицевых выражений в SWPT
+        public const string Ashamed = "head__eCTRL_i3DMHAshamed";
+        public const string Loving = "head__eCTRL_i3DMHLoving";
+        public const string Pleasure = "head__IG UE Pleasure";
+        public const string Judgemental = "head__IG UE Judgemental";
+        public const string Hopeless = "head__IG UE Hopeless";
+        public const string Annoyed = "head__IG UE Annoyed";
+        public const string SubtleSmile = "head__Z SB Subtle Smile Squint";
+        public const string CheekyGrin = "head__Z KNO Cheeky Grin";
+        public const string ModelStare = "head__Z KNO Model Stare";
+        public const string Sweet = "head__Z FL Sweet";
+        public const string Pain = "head__Z HAI Pain";
+        public const string InPain = "head__Z HAW In Pain G8F";
+        public const string AgonizingPain = "head__Z HAW Agonizing Pain G8F";
+        public const string EyesClosed = "head__eCTRLEyesClosed";
+        public const string EyesClosedL = "head__eCTRLEyesClosedL";
+        public const string EyesClosedR = "head__eCTRLEyesClosedR";
+
+        // Белый список морфов, попадающих в словарь _blendShapeIndices (закомментируй ненужные)
+        private static readonly string[] AllowedExpressions = new[]
+        {
+            Ashamed,
+            Loving,
+            Pleasure,
+            SubtleSmile,
+            Sweet,
+            EyesClosed,
+            Pain,
+            InPain,
+            AgonizingPain,
+            CheekyGrin,
+            ModelStare,
+            Judgemental,
+            Hopeless,
+            Annoyed,
+            // EyesClosedL,
+            // EyesClosedR,
+        };
+
+        public void Initialize(CharacterCustomization customization)
+        {
+            _blendShapeIndices.Clear();
+            if (customization == null || customization.body == null || customization.body.sharedMesh == null)
+                return;
+
+            _bodyRenderer = customization.body;
+            Mesh mesh = _bodyRenderer.sharedMesh;
+
+            foreach (string exprName in AllowedExpressions)
+            {
+                int idx = mesh.GetBlendShapeIndex(exprName);
+                if (idx >= 0)
+                {
+                    _blendShapeIndices[exprName] = idx;
+                }
+            }
+        }
+
+        public void UpdateExpressions(float embarrassment, float arousal, bool isSpeakingOrMoaning = false)
+        {
+            if (_bodyRenderer == null) return;
+
+            // Режим ручного теста скомпилированных выражений (Alt + 1..7)
+            if (_debugPresetIndex >= 0 && _debugPresetIndex < CompiledPresets.Length)
+            {
+                ResetAll();
+                var preset = CompiledPresets[_debugPresetIndex];
+                foreach (var layer in preset.Layers)
+                {
+                    SetWeight(layer.Shape, layer.Weight * _debugIntensity);
+                }
+                return;
+            }
+
+            // 1. Смущение (ENF / резкие прикосновения)
+            SetWeight(Ashamed, Mathf.Clamp(embarrassment * 0.8f, 0f, 80f));
+
+            // 2. Мягкая улыбка / нежность при начальном возбуждении (пик на Arousal ~35)
+            float smileFactor = Mathf.Sin(Mathf.Clamp01(arousal / 75f) * Mathf.PI);
+            SetWeight(SubtleSmile, smileFactor * 40f);
+            SetWeight(Sweet, smileFactor * 30f);
+
+            // 3. Влюблённый взгляд при среднем возбуждении (Arousal 30–80)
+            float lovingNorm = Mathf.InverseLerp(30f, 80f, arousal);
+            SetWeight(Loving, lovingNorm * 50f);
+
+            // 4. Выражение удовольствия при росте Arousal (от 25 до 100)
+            float pleasureNorm = Mathf.InverseLerp(25f, 100f, arousal);
+            float maxPleasure = isSpeakingOrMoaning ? 55f : 80f;
+            SetWeight(Pleasure, pleasureNorm * maxPleasure);
+
+            // 5. Прикрытые от удовольствия веки на высоком Arousal (от 70 до 100)
+            float eyesNorm = Mathf.InverseLerp(70f, 100f, arousal);
+            SetWeight(EyesClosed, eyesNorm * 65f);
+        }
+
+        public void SetWeight(string shapeName, float weight)
+        {
+            if (_bodyRenderer == null) return;
+            if (_blendShapeIndices.TryGetValue(shapeName, out int index))
+            {
+                _bodyRenderer.SetBlendShapeWeight(index, Mathf.Clamp(weight, 0f, 100f));
+            }
+        }
+
+        public void ResetAll()
+        {
+            if (_bodyRenderer == null) return;
+            foreach (var kvp in _blendShapeIndices)
+            {
+                _bodyRenderer.SetBlendShapeWeight(kvp.Value, 0f);
+            }
+        }
+
+
+        private struct CompositePreset
+        {
+            public string Name;
+            public (string Shape, float Weight)[] Layers;
+
+            public CompositePreset(string name, params (string Shape, float Weight)[] layers)
+            {
+                Name = name;
+                Layers = layers;
+            }
+        }
+
+        private static int _debugPresetIndex = -1; // -1 = обычный автоматический режим
+        private static float _debugIntensity = 1.0f; // Множитель силы (0.2 .. 1.5)
+
+        // Наши скомпилированные выражения лица для тестов и тонкой настройки весов
+        private static readonly CompositePreset[] CompiledPresets = new[]
+        {
+            // Alt + 1: Смущение (ENF)
+            new CompositePreset("1. Embarrassed (ENF)",
+                (Ashamed, 80f)),
+
+            // Alt + 2: Начальное возбуждение (мягкая улыбка + нежность)
+            new CompositePreset("2. Soft Arousal (Smile + Sweet)",
+                (SubtleSmile, 40f),
+                (Sweet, 30f)),
+
+            // Alt + 3: Среднее возбуждение (влюблённость + лёгкое удовольствие)
+            new CompositePreset("3. Mid Arousal (Loving + Pleasure)",
+                (Loving, 50f),
+                (Pleasure, 40f)),
+
+            // Alt + 4: Высокое возбуждение / Пик (удовольствие + влюблённость + прикрытые веки)
+            new CompositePreset("4. High Arousal / Peak (Pleasure + Loving + EyesClosed)",
+                (Pleasure, 75f),
+                (Loving, 40f),
+                (EyesClosed, 65f)),
+
+            // Alt + 5: Смущение + удовольствие (конфликт эмоций при ласках)
+            new CompositePreset("5. Shy Pleasure (Ashamed + Pleasure + EyesClosed)",
+                (Ashamed, 50f),
+                (Pleasure, 45f),
+                (EyesClosed, 40f)),
+
+            // Alt + 6: Лёгкая боль / резкий импульс
+            new CompositePreset("6. Sharp Impulse / Light Pain",
+                (Pain, 50f),
+                (EyesClosed, 35f)),
+
+            // Alt + 7: Сильная боль / агония
+            new CompositePreset("7. Heavy Pain / Agony",
+                (InPain, 60f),
+                (AgonizingPain, 45f),
+                (EyesClosed, 70f))
+        };
+
+        /// <summary>
+        /// Вызывай в Plugin.Update():
+        /// Alt + 1..7 — включить скомпилированный пресет мимики
+        /// Alt + ] / [ — листать пресеты по кругу
+        /// Alt + Up / Down — изменить общую интенсивность (масштаб весов)
+        /// Alt + 0 — вернуть автоматический режим мода
+        /// </summary>
+        public static void HandleDebugInput()
+        {
+            bool modHeld = Input.GetKey(KeyCode.RightAlt) || Input.GetKey(KeyCode.LeftAlt);
+            if (!modHeld) return;
+
+            int prevIndex = _debugPresetIndex;
+            float prevIntensity = _debugIntensity;
+
+            if (Input.GetKeyDown(KeyCode.Alpha0))
+            {
+                _debugPresetIndex = -1;
+            }
+            else if (Input.GetKeyDown(KeyCode.RightBracket))
+            {
+                _debugPresetIndex++;
+                if (_debugPresetIndex >= CompiledPresets.Length) _debugPresetIndex = -1;
+            }
+            else if (Input.GetKeyDown(KeyCode.LeftBracket))
+            {
+                _debugPresetIndex--;
+                if (_debugPresetIndex < -1) _debugPresetIndex = CompiledPresets.Length - 1;
+            }
+            else
+            {
+                for (int i = 0; i < CompiledPresets.Length && i < 9; i++)
+                {
+                    if (Input.GetKeyDown(KeyCode.Alpha1 + i))
+                    {
+                        _debugPresetIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            if (_debugPresetIndex >= 0)
+            {
+                if (Input.GetKeyDown(KeyCode.UpArrow))
+                    _debugIntensity = Mathf.Clamp(_debugIntensity + 0.15f, 0.2f, 1.5f);
+                else if (Input.GetKeyDown(KeyCode.DownArrow))
+                    _debugIntensity = Mathf.Clamp(_debugIntensity - 0.15f, 0.2f, 1.5f);
+            }
+
+            if (_debugPresetIndex != prevIndex || !Mathf.Approximately(_debugIntensity, prevIntensity))
+            {
+                if (_debugPresetIndex < 0)
+                {
+                    Plugin.Log?.LogInfo("[FaceDebug] Auto expression mode restored.");
+                }
+                else
+                {
+                    var p = CompiledPresets[_debugPresetIndex];
+                    Plugin.Log?.LogInfo($"[FaceDebug] Preset: {p.Name} (intensity x{_debugIntensity:F2})");
+                }
+            }
+        }
+
+    }
+}
