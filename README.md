@@ -72,13 +72,21 @@ A **BepInEx** plugin for *She Will Punish Them* that brings companions (and opti
 ## 🗺️ To-Do & Roadmap
 
 ### Short-Term / Polishing
-- [ ] **Bug: twitching during animation** When countdown reaches zero and companion wants to leave the furniture her animation may start twitching. We should not start her Navigation system unless the animation has stopped.
+- [ ] **Bug:** Eyelashes don't match the eyelids positions
+- [ ] **Blush:** Add blush for buttocks and breasts after impact
+- [ ] **Breathing:** Breathing speed should be affected by Pain and Arousal too, not only by Embarrassment
 - [ ] **Enhanced Stuck Recovery:** Improve narrow-corridor NavMesh obstacle avoidance and soft unstuck teleportation for companions.
 - [ ] **Weighted Furniture Selection:** Support per-pose probability weights in furniture configs so companions favor signature animations (e.g., playing instruments) over idle poses.
 - [ ] **Persistent Emotion Memory:** Save and load companion emotional baselines and traits across game sessions.
 
 ### Gameplay & Multi-Factor Expansion
+- [ ] **Companion Awareness:** Companions should react when player is watching them continiously with smiles, gestures, knicksens, etc.
 - [ ] **Inspiration & Group Scenes:** Broadcast nearby music playback so idle companions gain *Inspiration*, gather around performers, dance, or use easels and posing spots.
+- [ ] **Cross-Mod Roleplay Hooks:** Expose public API hooks for *CompanionRoleplay* so carrying, leading, or restraining companions dynamically influences embarrassment, trust, and arousal.
+
+### In Progress
 - [ ] **Arousal & Pleasure System:** Expand the Arousal scale with environmental triggers, caresses, toys, paired animations, and climax reactions.
 - [ ] **Pain & Personality Traits:** Add pain/stimulation responses (spanking, whips, paired scenes) alongside personality traits (e.g., *Shy*, *Exhibitionist*, *Submissive*, *Masochist*) that dynamically alter emotional thresholds and pose choices.
-- [ ] **Cross-Mod Roleplay Hooks:** Expose public API hooks for *CompanionRoleplay* so carrying, leading, or restraining companions dynamically influences embarrassment, trust, and arousal.
+
+### Done
+- [ ] **Bug: twitching during animation** When countdown reaches zero and companion wants to leave the furniture her animation may start twitching. We should not start her Navigation system unless the animation has stopped.
