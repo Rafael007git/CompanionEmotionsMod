@@ -26,6 +26,8 @@ namespace CompanionEmotionsMod
         private Transform _centerTargetBone; // chestLower or hip
         private Transform _headBone;
         private EmotionVfxController _vfxController;
+        private EmotionAudioController _audioController;
+
         private float _pendingArousalBurst;
 
         // Facemorph blendshape index
@@ -101,6 +103,8 @@ namespace CompanionEmotionsMod
 
             _vfxController = gameObject.AddComponent<EmotionVfxController>();
             _vfxController.Initialize(_headBone);
+
+            _audioController = new EmotionAudioController();
 
             string charKey = GetCharacterKey();
             if (!string.IsNullOrEmpty(charKey) && Plugin.EmotionMemory.TryGetValue(charKey, out var saved))
@@ -194,7 +198,11 @@ namespace CompanionEmotionsMod
 
         private void Update()
         {
-            if (IsDisabledForPlayer) return;
+            bool isFreePose = Global.code != null &&
+                  Global.code.uiFreePose != null &&
+                  Global.code.uiFreePose.gameObject.activeInHierarchy;
+
+            if (IsDisabledForPlayer && !isFreePose) return;
             float dt = Time.deltaTime;
 
             // Poll sensors 4 times per second to save CPU
@@ -267,6 +275,15 @@ namespace CompanionEmotionsMod
                 bool allowHearts = Plugin.EnableHeartVfx == null || Plugin.EnableHeartVfx.Value;
                 _vfxController.UpdateVfx(Arousal, _pendingArousalBurst, allowHearts);
                 _pendingArousalBurst = 0f;
+            }
+
+            if (_audioController != null)
+            {
+                if (!_audioController.IsInitialized)
+                {
+                    if (_headBone == null) CacheAllPoseBones();
+                    _audioController.Initialize(this, _headBone != null ? _headBone : transform);
+                }
             }
 
             string charKey = GetCharacterKey();
@@ -571,12 +588,19 @@ namespace CompanionEmotionsMod
 
         public void ApplyPainImpulse(float intensity, string zone = null)
         {
-            if (IsDisabledForPlayer) return;
+            bool isFreePose = Global.code != null &&
+                  Global.code.uiFreePose != null &&
+                  Global.code.uiFreePose.gameObject.activeInHierarchy;
+
+            if (IsDisabledForPlayer && !isFreePose) return;
 
             float clamped = Mathf.Clamp01(intensity);
             float painDelta = clamped * 55f;
             Pain = Mathf.Clamp(Pain + painDelta, 0f, 100f);
             _painDecayDelay = 0.6f;
+
+            // Проигрываем звук шлепка с громкостью и питчем от силы удара
+            _audioController?.PlaySlap(clamped);
 
             Embarrassment = Mathf.Clamp(Embarrassment + painDelta * 0.35f, 0f, 100f);
             AddArousal(clamped * 2.5f);
