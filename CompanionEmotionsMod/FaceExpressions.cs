@@ -163,24 +163,24 @@ namespace CompanionEmotionsMod
             new CompositePreset("4. High Arousal / Peak (Pleasure + Loving + EyesClosed)",
                 (Pleasure, 75f),
                 (Loving, 40f),
-                (EyesClosed, 65f)),
+                (EyesClosed, 25f)),
 
             // Alt + 5: Смущение + удовольствие (конфликт эмоций при ласках)
             new CompositePreset("5. Shy Pleasure (Ashamed + Pleasure + EyesClosed)",
                 (Ashamed, 50f),
                 (Pleasure, 45f),
-                (EyesClosed, 40f)),
+                (EyesClosed, 20f)),
 
             // Alt + 6: Лёгкая боль / резкий импульс
             new CompositePreset("6. Sharp Impulse / Light Pain",
                 (Pain, 50f),
-                (EyesClosed, 35f)),
+                (EyesClosed, 20f)),
 
             // Alt + 7: Сильная боль / агония
             new CompositePreset("7. Heavy Pain / Agony",
                 (InPain, 60f),
                 (AgonizingPain, 45f),
-                (EyesClosed, 70f))
+                (EyesClosed, 25f))
         };
 
         /// <summary>

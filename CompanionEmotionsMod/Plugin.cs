@@ -268,7 +268,7 @@ namespace CompanionEmotionsMod
 
         private void Update()
         {
-            FaceExpressions.HandleDebugInput();
+            // FaceExpressions.HandleDebugInput();
 
             if (UnityEngine.Input.GetKeyDown(ToggleDebugKey.Value))
             {
