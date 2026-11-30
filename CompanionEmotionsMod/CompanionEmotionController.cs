@@ -203,6 +203,7 @@ namespace CompanionEmotionsMod
                   Global.code.uiFreePose.gameObject.activeInHierarchy;
 
             if (IsDisabledForPlayer && !isFreePose) return;
+            LoveInteractionInterpreter.FlushPendingImpacts();
             float dt = Time.deltaTime;
 
             // Poll sensors 4 times per second to save CPU
@@ -586,24 +587,34 @@ namespace CompanionEmotionsMod
             }
         }
 
-        public void ApplyPainImpulse(float intensity, string zone = null)
+        public void ApplyPainImpulse(float intensity, ImpactRule rule = null)
         {
             bool isFreePose = Global.code != null &&
-                  Global.code.uiFreePose != null &&
-                  Global.code.uiFreePose.gameObject.activeInHierarchy;
+                              Global.code.uiFreePose != null &&
+                              Global.code.uiFreePose.gameObject.activeInHierarchy;
 
             if (IsDisabledForPlayer && !isFreePose) return;
 
             float clamped = Mathf.Clamp01(intensity);
-            float painDelta = clamped * 55f;
-            Pain = Mathf.Clamp(Pain + painDelta, 0f, 100f);
-            _painDecayDelay = 0.6f;
 
-            // Проигрываем звук шлепка с громкостью и питчем от силы удара
+            // Звук шлепка зависит от реальной физической скорости удара
             _audioController?.PlaySlap(clamped);
 
-            Embarrassment = Mathf.Clamp(Embarrassment + painDelta * 0.35f, 0f, 100f);
-            AddArousal(clamped * 2.5f);
+            // Снижение чувствительности при уже высокой боли (защита от каскадного накопления)
+            float painNorm = Mathf.Clamp01(Pain / 100f);
+            float sensitivity = Mathf.Pow(1f - painNorm, 1.5f);
+
+            float basePainDelta = clamped * 45f;
+            float effectivePainDelta = basePainDelta * sensitivity;
+
+            Pain = Mathf.Clamp(Pain + effectivePainDelta, 0f, 100f);
+            _painDecayDelay = 0.6f;
+
+            float embFactor = rule != null ? rule.EmbarrassmentFactor : 0.35f;
+            float arousalGain = rule != null ? rule.ArousalGain : 2.5f;
+
+            Embarrassment = Mathf.Clamp(Embarrassment + effectivePainDelta * embFactor, 0f, 100f);
+            AddArousal(clamped * arousalGain);
         }
 
         public void AddEmbarrassmentImpulse(float amount) => Embarrassment = Mathf.Clamp(Embarrassment + amount, 0f, 100f);

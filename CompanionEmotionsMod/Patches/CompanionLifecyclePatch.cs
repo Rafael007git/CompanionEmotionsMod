@@ -1,8 +1,9 @@
-﻿using HarmonyLib;
+﻿using FurnitureAnimations;
+using FurnitureAnimationsMod;
+using HarmonyLib;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
-using System.Collections.Generic;
-using FurnitureAnimationsMod;
 
 namespace CompanionEmotionsMod.Patches
 {
@@ -130,6 +131,18 @@ namespace CompanionEmotionsMod.Patches
                 _standUpDelayTimer = 0.3f;
                 _routineTimer = Random.Range(1f, 5f);
                 DebugStatus = "Standing up...";
+                return;
+            }
+
+            // 1.5. Ручная посадка игроком или активная поза из FurnitureAnimations — ИИ замка спит!
+            if (_customization.interactingObject != null || LoveKinematicBridge.IsFurnitureLocked(_customization))
+            {
+                if (_agent.enabled)
+                {
+                    if (_agent.isOnNavMesh) _agent.ResetPath();
+                    _agent.enabled = false;
+                }
+                DebugStatus = "Manual Furniture / Pose (AI Paused)";
                 return;
             }
 
@@ -426,6 +439,10 @@ namespace CompanionEmotionsMod.Patches
 
         public void UnfreezePhysics()
         {
+            // Никогда не размораживаем физику и не трогаем агента, пока персонаж сидит на мебели или в кастомной позе
+            if (_isUsingFurniture || (_customization != null && (_customization.interactingObject != null || LoveKinematicBridge.IsFurnitureLocked(_customization))))
+                return;
+
             Rigidbody rb = GetComponent<Rigidbody>();
             if (rb != null)
             {
@@ -434,10 +451,13 @@ namespace CompanionEmotionsMod.Patches
                 rb.constraints = RigidbodyConstraints.FreezeRotation;
             }
 
-            _agent.updatePosition = false;
-            _agent.updateRotation = false;
-            if (_agent.speed < 1.5f) _agent.speed = 3.5f;
-            _agent.isStopped = false;
+            if (_agent != null)
+            {
+                _agent.updatePosition = false;
+                _agent.updateRotation = false;
+                if (_agent.speed < 1.5f) _agent.speed = 3.5f;
+                _agent.isStopped = false;
+            }
         }
 
         // Сбрасываем кэш препятствий при смене локации
@@ -459,6 +479,13 @@ namespace CompanionEmotionsMod.Patches
 
             if (Global.code.curlocation.locationType == LocationType.home)
             {
+                // Блокируем ванильный ИИ компаньона, пока персонаж сидит на мебели или в кастомной анимации
+                var cc = __instance.GetComponent<CharacterCustomization>();
+                if (cc != null && (cc.interactingObject != null || LoveKinematicBridge.IsFurnitureLocked(cc)))
+                {
+                    return false;
+                }
+
                 CastleWanderTracker tracker = __instance.GetComponent<CastleWanderTracker>();
                 if (tracker != null && tracker.IsWandering)
                 {
