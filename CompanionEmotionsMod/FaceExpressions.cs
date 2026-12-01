@@ -5,8 +5,17 @@ namespace CompanionEmotionsMod
 {
     public class FaceExpressions
     {
+        private struct ExpressionBinding
+        {
+            public SkinnedMeshRenderer BodyRenderer;
+            public int BodyIndex;
+            public SkinnedMeshRenderer EyelashRenderer;
+            public int EyelashIndex;
+        }
+
         private SkinnedMeshRenderer _bodyRenderer;
-        private readonly Dictionary<string, int> _blendShapeIndices = new Dictionary<string, int>();
+        private SkinnedMeshRenderer _eyelashRenderer;
+        private readonly Dictionary<string, ExpressionBinding> _bindings = new Dictionary<string, ExpressionBinding>();
 
         // Константы всех доступных лицевых выражений в SWPT
         public const string Ashamed = "head__eCTRL_i3DMHAshamed";
@@ -26,7 +35,7 @@ namespace CompanionEmotionsMod
         public const string EyesClosedL = "head__eCTRLEyesClosedL";
         public const string EyesClosedR = "head__eCTRLEyesClosedR";
 
-        // Белый список морфов, попадающих в словарь _blendShapeIndices (закомментируй ненужные)
+        // Белый список морфов, попадающих в словарь _bindings (закомментируй ненужные)
         private static readonly string[] AllowedExpressions = new[]
         {
             Ashamed,
@@ -49,21 +58,73 @@ namespace CompanionEmotionsMod
 
         public void Initialize(CharacterCustomization customization)
         {
-            _blendShapeIndices.Clear();
+            _bindings.Clear();
+            _bodyRenderer = null;
+            _eyelashRenderer = null;
+
             if (customization == null || customization.body == null || customization.body.sharedMesh == null)
                 return;
 
             _bodyRenderer = customization.body;
-            Mesh mesh = _bodyRenderer.sharedMesh;
+            Mesh bodyMesh = _bodyRenderer.sharedMesh;
+
+            _eyelashRenderer = customization.eyelash;
+            if (_eyelashRenderer == null)
+            {
+                foreach (var smr in customization.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    if (smr != null && smr != _bodyRenderer && smr.sharedMesh != null &&
+                        smr.name.IndexOf("Eyelash", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        _eyelashRenderer = smr;
+                        break;
+                    }
+                }
+            }
+
+            Dictionary<string, int> eyelashBySuffix = null;
+            if (_eyelashRenderer != null && _eyelashRenderer.sharedMesh != null)
+            {
+                Mesh eyelashMesh = _eyelashRenderer.sharedMesh;
+                eyelashBySuffix = new Dictionary<string, int>(eyelashMesh.blendShapeCount);
+                for (int i = 0; i < eyelashMesh.blendShapeCount; i++)
+                {
+                    string rawName = eyelashMesh.GetBlendShapeName(i);
+                    string suffix = ExtractSuffix(rawName);
+                    if (!eyelashBySuffix.ContainsKey(suffix))
+                    {
+                        eyelashBySuffix[suffix] = i;
+                    }
+                }
+            }
 
             foreach (string exprName in AllowedExpressions)
             {
-                int idx = mesh.GetBlendShapeIndex(exprName);
-                if (idx >= 0)
+                int bodyIdx = bodyMesh.GetBlendShapeIndex(exprName);
+                int eyelashIdx = -1;
+                if (eyelashBySuffix != null && eyelashBySuffix.TryGetValue(ExtractSuffix(exprName), out int foundIdx))
                 {
-                    _blendShapeIndices[exprName] = idx;
+                    eyelashIdx = foundIdx;
+                }
+
+                if (bodyIdx >= 0 || eyelashIdx >= 0)
+                {
+                    _bindings[exprName] = new ExpressionBinding
+                    {
+                        BodyRenderer = _bodyRenderer,
+                        BodyIndex = bodyIdx,
+                        EyelashRenderer = _eyelashRenderer,
+                        EyelashIndex = eyelashIdx
+                    };
                 }
             }
+        }
+
+        private static string ExtractSuffix(string blendShapeName)
+        {
+            if (string.IsNullOrEmpty(blendShapeName)) return string.Empty;
+            int sep = blendShapeName.IndexOf("__");
+            return sep >= 0 ? blendShapeName.Substring(sep + 2) : blendShapeName;
         }
 
         public void UpdateExpressions(float embarrassment, float arousal, float pain = 0f, bool isSpeakingOrMoaning = false)
@@ -110,22 +171,35 @@ namespace CompanionEmotionsMod
 
         public void SetWeight(string shapeName, float weight)
         {
-            if (_bodyRenderer == null) return;
-            if (_blendShapeIndices.TryGetValue(shapeName, out int index))
+            if (_bindings.TryGetValue(shapeName, out var binding))
             {
-                _bodyRenderer.SetBlendShapeWeight(index, Mathf.Clamp(weight, 0f, 100f));
+                float clamped = Mathf.Clamp(weight, 0f, 100f);
+                if (binding.BodyRenderer != null && binding.BodyIndex >= 0)
+                {
+                    binding.BodyRenderer.SetBlendShapeWeight(binding.BodyIndex, clamped);
+                }
+                if (binding.EyelashRenderer != null && binding.EyelashIndex >= 0)
+                {
+                    binding.EyelashRenderer.SetBlendShapeWeight(binding.EyelashIndex, clamped);
+                }
             }
         }
 
         public void ResetAll()
         {
-            if (_bodyRenderer == null) return;
-            foreach (var kvp in _blendShapeIndices)
+            foreach (var kvp in _bindings)
             {
-                _bodyRenderer.SetBlendShapeWeight(kvp.Value, 0f);
+                var binding = kvp.Value;
+                if (binding.BodyRenderer != null && binding.BodyIndex >= 0)
+                {
+                    binding.BodyRenderer.SetBlendShapeWeight(binding.BodyIndex, 0f);
+                }
+                if (binding.EyelashRenderer != null && binding.EyelashIndex >= 0)
+                {
+                    binding.EyelashRenderer.SetBlendShapeWeight(binding.EyelashIndex, 0f);
+                }
             }
         }
-
 
         private struct CompositePreset
         {
