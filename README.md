@@ -1,4 +1,4 @@
-# Companion Emotions Mod (BepInEx)
+# Companion Emotions Mod (now made obsolete by CompanionSomatic mod)
 
 A **BepInEx** plugin for *She Will Punish Them* that brings companions (and optionally the player character) to life through dynamic emotional states, physiological reactions, custom covering poses, and autonomous castle behavior.
 
